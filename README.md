@@ -2,6 +2,18 @@
 
 A real-time MLB game tracker Chrome Extension that lives in your browser's side panel. Track live games with pitch-by-pitch updates, strike zone visualization, win probability charts, box scores, and advanced analytics — all without leaving your current tab.
 
+## Screenshots
+
+| Schedule | Live View | At-Bat Detail |
+|:---:|:---:|:---:|
+| ![Schedule](screenshots/2.png) | ![Live View](screenshots/1.png) | ![At-Bat Detail](screenshots/3.png) |
+| Browse daily MLB schedule with scores and venues | Live scoreboard, strike zone, pitch sequence, and WPA scenario analysis | Detailed at-bat view with batter vs pitcher matchup and pitch-by-pitch breakdown |
+
+| Scenario & Win Probability | Pitching Analysis | Umpire Accuracy |
+|:---:|:---:|:---:|
+| ![Scenario & WP](screenshots/4.png) | ![Analysis](screenshots/5.png) | ![Umpire](screenshots/6.png) |
+| WPA-based scenario analysis with leverage index and win probability chart | Pitcher arsenal breakdown with usage%, velocity, and whiff rate | Umpire accuracy visualization with missed call locations by team |
+
 ## Features
 
 - **Live Game Tracking**: Real-time pitch-by-pitch updates from MLB Stats API
@@ -12,7 +24,7 @@ A real-time MLB game tracker Chrome Extension that lives in your browser's side 
 - **First Pitch Analysis**: Batter-by-batter first pitch tendencies
 - **Batted Ball Log**: Exit velocity, launch angle, and distance for balls in play
 - **Umpire Accuracy**: Strike/ball call accuracy visualization by team
-- **Scenario Analysis**: Leverage index and win probability impact for game situations
+- **Scenario Analysis**: WPA-based scenario analysis with leverage index and run expectancy
 - **Dark/Light Theme**: Toggle between dark and light modes
 - **Configurable Polling**: Choose 5s, 10s, or 15s refresh intervals
 - **Side Panel**: Persists across tab navigation — always available
@@ -208,8 +220,17 @@ mlb-gameday-extension/
 - **Data Source**: MLB Stats API (`statsapi.mlb.com`) — public, no authentication required
 - **No CORS Issues**: Chrome extensions with `host_permissions` can fetch cross-origin
 - **Timezone**: All game times displayed in ET (Eastern Time)
-- **Bundle Size**: ~150KB gzipped (React + Tailwind + SVG components, no heavy chart libraries)
-- **Win Probability**: Uses a simplified logistic model for v1 (KBO-based matrix data)
+- **Bundle Size**: ~75KB gzipped (React + Tailwind + SVG components, no heavy chart libraries)
+
+### Scenario Analysis Limitations
+
+The WPA-based scenario analysis currently uses a **simplified logistic model** for win probability estimation. Known limitations:
+
+- **Limited base-state coverage**: Run expectancy distributions are only available for bases-empty situations (0, 1, 2 outs). When runners are on base, the model falls back to the bases-empty distribution, which underestimates run-scoring probability.
+- **Approximate leverage index**: The leverage index is derived from the simplified WP model rather than a full historical play-by-play database, so values may differ from official LI calculations.
+- **No extra-innings model**: The WP model does not account for extra-inning runner-on-second rules or other post-regulation scenarios.
+
+A future version could integrate a full 288-state (8 base states x 3 outs x 12 innings) run expectancy matrix derived from historical MLB play-by-play data for more accurate scenario analysis.
 
 ## Troubleshooting
 
