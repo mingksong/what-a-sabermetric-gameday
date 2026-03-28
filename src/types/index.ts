@@ -40,6 +40,13 @@ export interface AtBat {
   homeWP?: number;
   awayWP?: number;
   wpa?: number;
+  reviewDetails?: {
+    isOverturned: boolean;
+    inProgress: boolean;
+    reviewType: string;
+    challengeTeamId: number;
+    challengePlayer?: { id: number; name: string };
+  };
 }
 
 export interface Scoreboard {

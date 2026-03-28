@@ -4,8 +4,8 @@
  * Shows called strike/ball accuracy with strike zone chart
  */
 import { useState } from 'react';
-import { AtBat, BoxScore } from '../types';
-import { calculateUmpireAccuracy, UmpireCallDetail } from '../utils/umpireAccuracy';
+import { AtBat, BoxScore, PitchDetail } from '../types';
+import { calculateUmpireAccuracy, UmpireCallDetail, isCalledPitch, isPitchInZone } from '../utils/umpireAccuracy';
 
 interface UmpireAccuracyProps {
   atBats: AtBat[];
@@ -17,16 +17,66 @@ export default function UmpireAccuracy({ atBats, boxScore }: UmpireAccuracyProps
   const allPitches = atBats.flatMap(ab => ab.pitches);
   const result = calculateUmpireAccuracy(allPitches);
 
+  // Identify ABS-overturned pitches (umpire was wrong, ABS corrected the call)
+  const absOverturnedPitchSet = new Set<PitchDetail>(
+    atBats
+      .filter(ab => ab.reviewDetails?.isOverturned)
+      .map(ab => {
+        // The challenged pitch: last called pitch, or last pitch if description was corrected
+        const lastCalled = [...ab.pitches].reverse().find(p => isCalledPitch(p.description));
+        return lastCalled ?? ab.pitches[ab.pitches.length - 1];
+      })
+      .filter(Boolean)
+  );
+
+  // Augment calls: mark ABS-overturned as incorrect + compute adjusted stats
+  type AugmentedCall = UmpireCallDetail & { absOverturned: boolean };
+  const augmentCalls = (r: ReturnType<typeof calculateUmpireAccuracy>): {
+    totalCalled: number; correct: number; incorrect: number; percentage: number; calls: AugmentedCall[];
+  } => {
+    const adj: AugmentedCall[] = r.calls.map(c => ({
+      ...c,
+      absOverturned: absOverturnedPitchSet.has(c.pitch),
+      isCorrect: absOverturnedPitchSet.has(c.pitch) ? false : c.isCorrect,
+    }));
+    const adjCorrect = adj.filter(c => c.isCorrect).length;
+    return {
+      totalCalled: r.totalCalled,
+      correct: adjCorrect,
+      incorrect: r.totalCalled - adjCorrect,
+      percentage: r.totalCalled === 0 ? 0 : Math.round(adjCorrect / r.totalCalled * 1000) / 10,
+      calls: adj,
+    };
+  };
+
+  // Also collect ABS pitches NOT in the calls list (description may have been corrected by API)
+  const absExtraPitches = [...absOverturnedPitchSet].filter(
+    p => !result.calls.some(c => c.pitch === p)
+  );
+  const absCount = absOverturnedPitchSet.size;
+
+  // FP/FN helpers (ABS-overturned pitches use zone position, not description)
+  const countFP = (calls: AugmentedCall[]) => calls.filter(c => {
+    if (c.isCorrect) return false;
+    if (c.absOverturned) return !c.inZone; // outside zone → umpire wrongly called strike
+    return c.pitch.description.includes('Called Strike');
+  }).length;
+  const countFN = (calls: AugmentedCall[]) => calls.filter(c => {
+    if (c.isCorrect) return false;
+    if (c.absOverturned) return c.inZone; // inside zone → umpire wrongly called ball
+    return c.pitch.description.includes('Ball');
+  }).length;
+
   // Split pitches by team + pitch-to-team mapping (object reference based)
   const awayPitches = atBats.filter(ab => ab.halfInning === 'top').flatMap(ab => ab.pitches);
   const homePitches = atBats.filter(ab => ab.halfInning === 'bottom').flatMap(ab => ab.pitches);
   const awayPitchSet = new Set(awayPitches);
-  const awayResult = calculateUmpireAccuracy(awayPitches);
-  const homeResult = calculateUmpireAccuracy(homePitches);
   const awayTeamName = boxScore?.away.teamName ?? 'Away';
   const homeTeamName = boxScore?.home.teamName ?? 'Home';
 
-  const { totalCalled, correct, incorrect, percentage, calls } = result;
+  const { totalCalled, correct, incorrect, percentage, calls } = augmentCalls(result);
+  const awayAdj = augmentCalls(calculateUmpireAccuracy(awayPitches));
+  const homeAdj = augmentCalls(calculateUmpireAccuracy(homePitches));
   const displayCalls = missedOnly ? calls.filter(c => !c.isCorrect) : calls;
 
   if (totalCalled === 0) {
@@ -90,6 +140,11 @@ export default function UmpireAccuracy({ atBats, boxScore }: UmpireAccuracyProps
         <div className="text-gray-500 dark:text-slate-400 text-xs mt-0.5">
           {correct} / {totalCalled} Correct
         </div>
+        {absCount > 0 && (
+          <div className="text-cyan-600 dark:text-cyan-400 text-[10px] mt-0.5 font-medium">
+            incl. {absCount} ABS-overturned
+          </div>
+        )}
       </div>
 
       {/* Show missed calls only toggle */}
@@ -140,17 +195,30 @@ export default function UmpireAccuracy({ atBats, boxScore }: UmpireAccuracyProps
             fill="#94a3b8" fillOpacity={0.3} stroke="#94a3b8" strokeWidth={1}
           />
 
-          {/* Called pitch dots - missed calls colored by team (Away: orange, Home: purple) */}
-          {displayCalls.map((call: UmpireCallDetail, idx: number) => {
-            const { pitch, isCorrect } = call;
+          {/* Called pitch dots - missed calls colored by team (Away: orange, Home: purple), ABS: cyan */}
+          {displayCalls.map((call, idx) => {
+            const { pitch, isCorrect, absOverturned } = call;
             const cx = toSvgX(pitch.pX);
             const cy = toSvgY(pitch.pZ);
             const isAway = awayPitchSet.has(pitch);
-            const fillColor = isCorrect ? '#22c55e' : isAway ? '#f97316' : '#a855f7';
-            const strokeColor = isCorrect ? 'white' : isAway ? '#fde68a' : '#e9d5ff';
+
+            let fillColor: string, strokeColor: string;
+            if (absOverturned) {
+              fillColor = '#06b6d4';
+              strokeColor = '#a5f3fc';
+            } else if (isCorrect) {
+              fillColor = '#22c55e';
+              strokeColor = 'white';
+            } else {
+              fillColor = isAway ? '#f97316' : '#a855f7';
+              strokeColor = isAway ? '#fde68a' : '#e9d5ff';
+            }
 
             return (
               <g key={idx}>
+                {absOverturned && (
+                  <circle cx={cx} cy={cy} r={dotR + 3} fill="none" stroke="#06b6d4" strokeWidth={1.5} opacity={0.6} />
+                )}
                 <circle
                   cx={cx} cy={cy} r={dotR}
                   fill={fillColor} stroke={strokeColor} strokeWidth={1.5}
@@ -170,6 +238,19 @@ export default function UmpireAccuracy({ atBats, boxScore }: UmpireAccuracyProps
                     />
                   </>
                 )}
+              </g>
+            );
+          })}
+          {/* ABS-overturned pitches not in called list (description corrected by API) */}
+          {absExtraPitches.map((pitch, idx) => {
+            const cx = toSvgX(pitch.pX);
+            const cy = toSvgY(pitch.pZ);
+            return (
+              <g key={`abs-extra-${idx}`}>
+                <circle cx={cx} cy={cy} r={dotR + 3} fill="none" stroke="#06b6d4" strokeWidth={1.5} opacity={0.6} />
+                <circle cx={cx} cy={cy} r={dotR} fill="#06b6d4" stroke="#a5f3fc" strokeWidth={1.5} opacity={0.85} />
+                <line x1={cx - 4} y1={cy - 4} x2={cx + 4} y2={cy + 4} stroke="#a5f3fc" strokeWidth={1.5} />
+                <line x1={cx + 4} y1={cy - 4} x2={cx - 4} y2={cy + 4} stroke="#a5f3fc" strokeWidth={1.5} />
               </g>
             );
           })}
@@ -200,6 +281,15 @@ export default function UmpireAccuracy({ atBats, boxScore }: UmpireAccuracyProps
           </svg>
           <span className="text-gray-500 dark:text-slate-400">Missed ({homeTeamName})</span>
         </div>
+        {absCount > 0 && (
+          <div className="flex items-center gap-1.5">
+            <svg width={20} height={14}>
+              <circle cx={10} cy={7} r={6} fill="#06b6d4" stroke="#a5f3fc" strokeWidth={1.5} opacity={0.85} />
+              <circle cx={10} cy={7} r={9} fill="none" stroke="#06b6d4" strokeWidth={1} opacity={0.6} />
+            </svg>
+            <span className="text-gray-500 dark:text-slate-400">ABS Overturned</span>
+          </div>
+        )}
       </div>
 
       {/* Summary stats row */}
@@ -225,25 +315,25 @@ export default function UmpireAccuracy({ atBats, boxScore }: UmpireAccuracyProps
         <div>
           <div className="text-orange-400/80 text-[10px]">FP</div>
           <div className="text-orange-500 dark:text-orange-400 text-sm font-semibold mt-0.5">
-            {calls.filter(c => !c.isCorrect && c.pitch.description.includes('Called Strike')).length}
+            {countFP(calls)}
           </div>
           <div className="text-gray-400 dark:text-slate-600 text-[9px]">Ball&rarr;Strike</div>
         </div>
         <div>
           <div className="text-purple-400/80 text-[10px]">FN</div>
           <div className="text-purple-500 dark:text-purple-400 text-sm font-semibold mt-0.5">
-            {calls.filter(c => !c.isCorrect && c.pitch.description.includes('Ball')).length}
+            {countFN(calls)}
           </div>
           <div className="text-gray-400 dark:text-slate-600 text-[9px]">Strike&rarr;Ball</div>
         </div>
       </div>
 
       {/* Per-team accuracy */}
-      {(awayResult.totalCalled > 0 || homeResult.totalCalled > 0) && (
+      {(awayAdj.totalCalled > 0 || homeAdj.totalCalled > 0) && (
         <div className="grid grid-cols-2 gap-3 pt-2 mt-1 border-t border-gray-200 dark:border-slate-700/50">
           {[
-            { name: awayTeamName, r: awayResult },
-            { name: homeTeamName, r: homeResult },
+            { name: awayTeamName, r: awayAdj },
+            { name: homeTeamName, r: homeAdj },
           ].map(({ name, r }) => {
             const color = r.totalCalled === 0 ? '#94a3b8'
               : r.percentage >= 90 ? '#22c55e'
@@ -262,9 +352,9 @@ export default function UmpireAccuracy({ atBats, boxScore }: UmpireAccuracyProps
                     {r.totalCalled} calls
                     {r.incorrect > 0 && (
                       <span className="ml-1">
-                        (<span className="text-orange-500 dark:text-orange-400">FP {r.calls.filter(c => !c.isCorrect && c.pitch.description.includes('Called Strike')).length}</span>
+                        (<span className="text-orange-500 dark:text-orange-400">FP {countFP(r.calls)}</span>
                         <span className="mx-0.5">&middot;</span>
-                        <span className="text-purple-500 dark:text-purple-400">FN {r.calls.filter(c => !c.isCorrect && c.pitch.description.includes('Ball')).length}</span>)
+                        <span className="text-purple-500 dark:text-purple-400">FN {countFN(r.calls)}</span>)
                       </span>
                     )}
                   </div>

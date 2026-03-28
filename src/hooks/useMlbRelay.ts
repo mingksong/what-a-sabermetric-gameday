@@ -58,12 +58,20 @@ interface MlbPlay {
     inning: number;
     isComplete: boolean;
     isScoringPlay: boolean;
+    hasReview?: boolean;
   };
   matchup: {
     batter: { id: number; fullName: string };
     pitcher: { id: number; fullName: string };
     batSide: { code: string };
     pitchHand: { code: string };
+  };
+  reviewDetails?: {
+    isOverturned: boolean;
+    inProgress: boolean;
+    reviewType: string;
+    challengeTeamId: number;
+    player?: { id: number; fullName: string; link: string };
   };
   playEvents?: MlbPlayEvent[];
 }
@@ -166,6 +174,17 @@ function toAtBat(play: MlbPlay, wpMap: Map<number, MlbWpEntry>): AtBat {
     homeWP: wp?.homeTeamWinProbability,
     awayWP: wp?.awayTeamWinProbability,
     wpa: wp?.homeTeamWinProbabilityAdded,
+    reviewDetails: play.about.hasReview && play.reviewDetails?.reviewType === 'MJ'
+      ? {
+          isOverturned: play.reviewDetails.isOverturned,
+          inProgress: play.reviewDetails.inProgress,
+          reviewType: play.reviewDetails.reviewType,
+          challengeTeamId: play.reviewDetails.challengeTeamId,
+          challengePlayer: play.reviewDetails.player
+            ? { id: play.reviewDetails.player.id, name: play.reviewDetails.player.fullName }
+            : undefined,
+        }
+      : undefined,
   };
 }
 

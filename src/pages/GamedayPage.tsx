@@ -53,6 +53,7 @@ export default function GamedayPage() {
   const [selectedGame, setSelectedGame] = useState<GameInfo | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>(getTodayET());
   const [autoScroll, setAutoScroll] = useState(true);
+  const [inningFilter, setInningFilter] = useState<number | null>(null);
   const [selectedAtBat, setSelectedAtBat] = useState<AtBat | null>(null);
   const [activeTab, setActiveTab] = useState<MainTab>('live');
   const [showSettings, setShowSettings] = useState(false);
@@ -328,13 +329,53 @@ export default function GamedayPage() {
                       Auto-scroll
                     </label>
                   </div>
+                  {/* Inning Filter */}
+                  {atBats.length > 0 && (() => {
+                    const innings = [...new Set(atBats.map(ab => ab.inning))].sort((a, b) => a - b);
+                    const scoringInnings = new Set(
+                      atBats.filter(ab => ab.isScoringPlay).map(ab => ab.inning)
+                    );
+                    return (
+                      <div className="flex flex-wrap gap-1 mb-2">
+                        <button
+                          onClick={() => setInningFilter(null)}
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold transition ${
+                            inningFilter == null
+                              ? 'bg-blue-600 text-white'
+                              : 'bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-600'
+                          }`}
+                        >
+                          All
+                        </button>
+                        {innings.map(inn => (
+                          <button
+                            key={inn}
+                            onClick={() => setInningFilter(prev => prev === inn ? null : inn)}
+                            className={`relative px-2 py-0.5 rounded text-[10px] font-bold transition ${
+                              inningFilter === inn
+                                ? 'bg-blue-600 text-white'
+                                : inn === currentInning
+                                  ? 'bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300 ring-1 ring-blue-400 dark:ring-blue-500'
+                                  : 'bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-600'
+                            }`}
+                          >
+                            {inn}
+                            {scoringInnings.has(inn) && (
+                              <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 bg-red-500 rounded-full" />
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })()}
+
                   <div id="atbats-container" className="overflow-y-auto space-y-1 pr-1" style={{ maxHeight: '400px' }}>
                     {atBats.length === 0 ? (
                       <div className="text-center text-gray-400 dark:text-slate-500 py-8 text-sm">
                         {isPolling ? 'Loading...' : gameEnded ? 'Game Over' : 'Waiting for data'}
                       </div>
                     ) : (
-                      atBats.map(ab => (
+                      (inningFilter != null ? atBats.filter(ab => ab.inning === inningFilter) : atBats).map(ab => (
                         <div
                           key={ab.atBatIndex}
                           className={`p-2 rounded-lg cursor-pointer hover:brightness-110 transition-all ${getAtBatStyle(ab)}`}
@@ -356,6 +397,17 @@ export default function GamedayPage() {
                                 {ab.rbi > 0 && (
                                   <span className="text-[10px] bg-yellow-200 dark:bg-yellow-600/50 text-yellow-800 dark:text-yellow-300 px-1 py-0.5 rounded">
                                     {ab.rbi} RBI
+                                  </span>
+                                )}
+                                {ab.reviewDetails && (
+                                  <span className={`text-[10px] px-1 py-0.5 rounded font-mono ${
+                                    ab.reviewDetails.inProgress
+                                      ? 'bg-yellow-100 dark:bg-yellow-900/50 text-yellow-700 dark:text-yellow-300 border border-yellow-300 dark:border-yellow-700/50'
+                                      : ab.reviewDetails.isOverturned
+                                        ? 'bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-700/50'
+                                        : 'bg-gray-200 dark:bg-slate-600 text-gray-600 dark:text-slate-300 border border-gray-300 dark:border-slate-500'
+                                  }`}>
+                                    {ab.reviewDetails.inProgress ? 'ABS Review...' : ab.reviewDetails.isOverturned ? 'ABS Overturned' : 'ABS Confirmed'}
                                   </span>
                                 )}
                               </div>

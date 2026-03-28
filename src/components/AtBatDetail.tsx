@@ -142,6 +142,36 @@ export default function AtBatDetail({ atBat, onClose }: AtBatDetailProps) {
           </div>
         </div>
 
+        {/* ABS Challenge */}
+        {atBat.reviewDetails && (
+          <div className="px-4 pt-3">
+            <div className={`rounded-lg p-3 ${
+              atBat.reviewDetails.inProgress
+                ? 'bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800/50'
+                : atBat.reviewDetails.isOverturned
+                  ? 'bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800/50'
+                  : 'bg-gray-50 dark:bg-slate-800/50 border border-gray-200 dark:border-slate-700'
+            }`}>
+              <div className="flex items-center gap-2 mb-1">
+                <span className={`text-xs font-bold px-2 py-0.5 rounded ${
+                  atBat.reviewDetails.inProgress
+                    ? 'bg-yellow-200 dark:bg-yellow-800 text-yellow-800 dark:text-yellow-200'
+                    : atBat.reviewDetails.isOverturned
+                      ? 'bg-purple-200 dark:bg-purple-800 text-purple-800 dark:text-purple-200'
+                      : 'bg-gray-200 dark:bg-slate-600 text-gray-700 dark:text-slate-300'
+                }`}>
+                  {atBat.reviewDetails.inProgress ? 'ABS Review In Progress' : atBat.reviewDetails.isOverturned ? 'ABS Challenge Overturned' : 'ABS Challenge Confirmed'}
+                </span>
+              </div>
+              {atBat.reviewDetails.challengePlayer && (
+                <div className="text-xs text-gray-600 dark:text-slate-400">
+                  Challenged by: <span className="font-bold text-gray-800 dark:text-slate-200">{atBat.reviewDetails.challengePlayer.name}</span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Result */}
         <div className="p-4 border-t border-gray-200 dark:border-slate-700/50">
           <div className="text-sm text-gray-700 dark:text-slate-300">{atBat.description}</div>
